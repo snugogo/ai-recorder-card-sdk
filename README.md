@@ -1,3 +1,12 @@
+# Products
+
+This repository has two products. They use different protocols. Do not mix their docs or samples.
+
+- **SNUGOGO CB08** — card-sized BLE voice recorder, described below. Bluetooth only; this card does not use Wi-Fi. [Protocol](docs/ble-protocol.md), [FAQ](docs/faq.md), [Android sample](android-sample/), [web demo](web-demo/).
+- **AI PEN / CW-P08** — a pen recorder, and a separate product. Its stage-1 public protocol and plain-Java Android sample, including Wi-Fi SoftAP and passive FTP, are only in [ai-pen/](ai-pen/).
+
+---
+
 # SNUGOGO CB08 AI voice recorder card — open BLE protocol and Android sample
 
 SNUGOGO CB08 (formerly WB-RC100) is a card-sized AI voice recorder (86 × 54 × 3.2 mm) with a documented Bluetooth LE protocol. In apps and Bluetooth lists it shows up as "CB08".
