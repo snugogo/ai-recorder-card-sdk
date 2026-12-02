@@ -102,8 +102,8 @@ class Parser {                              // one per notify characteristic: ha
       if (ln > 8192) { this.buf = this.buf.slice(1); continue; }
       if (this.buf.length < 6 + ln) return;
       if ((this.buf[2] | (this.buf[3] << 8)) !== crc16(this.buf, 4, 2 + ln)) { this.buf = this.buf.slice(1); continue; }
-      const d = this.buf.slice(6, 6 + ln); this.buf = this.buf.slice(6 + ln);
-      if (d.length >= 2) this.sink(d[0], d[1], d.slice(2));
+      const sq = this.buf[1], d = this.buf.slice(6, 6 + ln); this.buf = this.buf.slice(6 + ln);
+      if (d.length >= 2) this.sink(d[0], d[1], d.slice(2), sq);
     }
   }
 }
@@ -166,21 +166,26 @@ function dateText(base) { const d = base.replace(/[^0-9-]/g, ''); return d.lengt
 
 // ---------------------------------------------------------------- state
 let dev = null, writeChar = null, demo = false;
-let files = [], listTimer = 0;
+let files = [], listTimer = 0, listCap = 0;
+let listing = null;                         // entries of the list being received; shown only once it is complete
 const got = new Map();                      // base -> Uint8Array chunks received so far (kept across reconnects = resume)
 let dl = null;                              // { f, parts, received, lastAt, row }
 let pausedAt = 0;
+const gapAt = new Map();                    // base -> { at, n }: lost frames at the same byte, to stop retrying forever
 
-function onPacket(type, cmd, body) {
+function onPacket(type, cmd, body, sq) {
   if (type === T_CTRL) {
     if (cmd === C.BAT && body.length) $('iBat').textContent = body[0] === 110 ? 'charging' : body[0] + ' %';
     else if (cmd === C.FW) $('iFw').textContent = String.fromCharCode(...body).trim();
     else if (cmd === C.CAP && body.length >= 8) $('iCap').textContent = `${Math.round(le32(body, 0) / 1024)} MB free of ${Math.round(le32(body, 4) / 1024)} MB`;
     else if (cmd === C.ID) $('iId').textContent = String.fromCharCode(...body).trim();
   } else if (type === T_FILE) {
-    if (cmd === C.LIST_DATA) { files.push(...parseList(body)); clearTimeout(listTimer); listTimer = setTimeout(listDone, 1200); }
-    else if (cmd === C.LIST_END) listDone();
-    else if (cmd === C.DATA && dl) { dl.parts.push(body); dl.received += body.length; dl.lastAt = Date.now(); progress(); }
+    if (cmd === C.LIST_DATA && listing) { listing.push(...parseList(body)); clearTimeout(listTimer); listTimer = setTimeout(listDone, 1200); }
+    else if (cmd === C.LIST_END && listing) listDone();
+    else if (cmd === C.DATA && dl && !demo) {
+      // 2-4 frames of one transfer carry consecutive SEQ bytes; a gap means a notification was lost
+      if (dl.seq >= 0 && sq !== ((dl.seq + 1) & 0xff)) { dataGap(sq); return; }
+      dl.seq = sq; dl.parts.push(body); dl.received += body.length; dl.lastAt = Date.now(); progress(); }
     else if (cmd === C.IMPORT_END) endDownload(body.length ? body[0] : -1);
   }
 }
@@ -224,6 +229,7 @@ async function connect() {
 function onDisconnected() {
   log('Disconnected.' + (dl ? ` Kept ${fmtSize(dl.received)}; connect again and tap Download to resume.` : ''));
   if (dl) { got.set(dl.f.base, cat(...dl.parts)); dl = null; }
+  if (listing) { clearTimeout(listTimer); clearTimeout(listCap); listing = null; }
   setButtons(false);
   render();
 }
@@ -232,11 +238,20 @@ function setButtons(on) { $('btnList').disabled = !on && !demo; $('btnDisconnect
 // ---------------------------------------------------------------- list
 function requestList() {
   if (demo) { render(); return; }
-  files = []; log('Listing ...');
+  if (listing) return;
+  listing = []; log('Listing ...');
+  // No reply is not an empty card: the list on screen stays until a new one has arrived.
+  clearTimeout(listCap);
+  listCap = setTimeout(() => {
+    if (listing && !listing.length) { listing = null; log('The card did not send its list. Tap List recordings to try again.'); }
+    else listDone();
+  }, 15000);
   send(T_FILE, C.LIST);
 }
 function listDone() {
-  clearTimeout(listTimer);
+  clearTimeout(listTimer); clearTimeout(listCap);
+  if (!listing) return;
+  files = listing; listing = null;
   files.sort((a, b) => b.base.localeCompare(a.base));    // newest first
   log(files.length + ' recording(s).');
   render();
@@ -251,7 +266,7 @@ async function download(f) {
   const settle = pausedAt + 1500 - Date.now();               // let packets already in flight after a pause drain
   if (settle > 0) { pausedAt = 0; await new Promise((r) => setTimeout(r, settle)); if (dl) return; }
   const offset = have.length - (have.length % FRAME_BYTES);   // resume from a whole 40-byte packet
-  dl = { f, parts: [have.slice(0, offset)], received: offset, lastAt: Date.now() };
+  dl = { f, parts: [have.slice(0, offset)], received: offset, lastAt: Date.now(), seq: -1 };
   log((offset ? `Resuming from byte ${offset}` : 'Downloading') + ` ${f.base}.opus ...`);
   render();
   // 2-2: offset 4B LE + 24-byte name; 36 bytes in one write (Chrome negotiates a large enough MTU).
@@ -262,6 +277,16 @@ async function download(f) {
     setTimeout(tick, 1000);
   };
   setTimeout(tick, 1000);
+}
+function dataGap(sq) {                      // keeping the rest would shift every later byte: stop and ask again from the last byte in order
+  const f = dl.f, kept = cat(...dl.parts), g = gapAt.get(f.base), miss = (dl.seq + 1) & 0xff;
+  const n = g && g.at === kept.length ? g.n + 1 : 1;
+  gapAt.set(f.base, { at: kept.length, n });
+  send(T_FILE, C.ABORT); pausedAt = Date.now();
+  got.set(f.base, kept); dl = null;
+  if (n > 5) { log(`Data keeps getting lost at byte ${kept.length}. Tap Resume download to try again.`); render(); return; }
+  log(`Data frame ${miss} was lost (next was ${sq}); asking again from byte ${kept.length - (kept.length % FRAME_BYTES)}.`);
+  render(); download(f);
 }
 function pause() {                          // 2-7 aborts the transfer; what arrived so far is kept for resume
   if (!dl) return;
