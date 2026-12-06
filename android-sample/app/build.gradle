@@ -6,8 +6,8 @@ android {
         applicationId 'com.aihwstack.recordersample'
         minSdk 23
         targetSdk 33
-        versionCode 2
-        versionName '1.1.0'
+        versionCode 3
+        versionName '1.1.1'
     }
     // Release signing is read from ~/.gradle/gradle.properties (or -P) so no key or password is in this repository:
     // RECSAMPLE_STORE_FILE, RECSAMPLE_STORE_PASSWORD, RECSAMPLE_KEY_ALIAS, RECSAMPLE_KEY_PASSWORD.

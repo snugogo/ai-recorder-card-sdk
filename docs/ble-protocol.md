@@ -173,6 +173,10 @@ Order edition.
 
 If a future firmware rejects the 2-2 layout for 2-8, send the original 28-byte list entry instead.
 
+Some cards (firmware V1.0.0) answer 2-13 with 1 although they did erase the file. Before reporting a failed delete,
+send 2-2 with offset 0 for the same name: 2-5 with 1 (no such file) means the delete worked; 2-3 means the file is
+still there (stop that transfer with 2-7). The Android sample does this.
+
 ## 8. File list and download
 
 ### 8.1 List entry (28 bytes)
@@ -236,7 +240,7 @@ Order edition.
 | 4 | Device ID | 0-12 answered by 0-13 with `s` + 12 hex digits |
 | 5 | File list | All entries received, ended by 2-18 |
 | 6 | Download | 2-3 … 2-4 … 2-5(0); bytes = list size; Ogg-wrapped file plays |
-| 7 | Delete | On a test recording: 2-13(0) and the file is gone from the list |
+| 7 | Delete | On a test recording: 2-13(0), or 2-13(1) followed by 2-2 → 2-5(1); the file is gone from the list |
 
 ## Appendix: measured download speed (Xiaomi MI 6, Android 9, firmware V1.0.0)
 

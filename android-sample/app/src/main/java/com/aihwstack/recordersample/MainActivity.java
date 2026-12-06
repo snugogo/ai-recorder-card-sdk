@@ -82,6 +82,9 @@ public class MainActivity extends Activity {
     private long received;
     private long lastDataAt;
     private final Runnable listDone = this::onListComplete;
+    // delete: the file whose 2-13 is awaited, then the file whose 2-2 check is running
+    private volatile Protocol.DeviceFile delFile, delCheck;
+    private final Runnable delCheckTimeout = () -> endDeleteCheck(-1);
     private final Runnable stallCheck = new Runnable() {
         @Override public void run() {
             if (dlFile == null) return;
@@ -286,6 +289,7 @@ public class MainActivity extends Activity {
 
     private void download(Protocol.DeviceFile f) {
         if (dlFile != null) { log("A download is already running."); return; }
+        if (delFile != null || delCheck != null) { log("Wait for the delete to finish."); return; }
         if (doneFile(f).length() == f.size) { log(f.fileName() + " is already downloaded."); return; }
         if (demo) { demoDownload(f); return; }
         if (gatt == null) { log("Connect first."); return; }
@@ -545,13 +549,48 @@ public class MainActivity extends Activity {
             return;
         }
         if (gatt == null) { log("Connect first."); return; }
+        if (dlFile != null) { log("Wait for the download to finish."); return; }
         new AlertDialog.Builder(this).setTitle("Delete from the recorder?")
                 .setMessage(f.fileName() + "\n\nThis cannot be undone." + (doneFile(f).exists() ? "" : "\nIt has not been downloaded to this phone."))
                 .setPositiveButton("Delete", (d, w) -> {
                     log("Deleting " + f.fileName() + " ...");
+                    delFile = f;
                     send(Protocol.T_FILE, Protocol.C_DELETE, Protocol.deleteParams(f.fileName()));
                 })
                 .setNegativeButton("Cancel", null).show();
+    }
+
+    /*
+     * Some cards (firmware V1.0.0) answer 2-13 with 1 although they did erase the file. A refusal is therefore
+     * checked with one 2-2 request at offset 0 for the same name: 2-5 with 1 (no such file) means the delete worked,
+     * 2-3 means the file is still there (that transfer is stopped with 2-7).
+     */
+    private void onDeleteAck(int code) {
+        Protocol.DeviceFile f = delFile;
+        delFile = null;
+        if (f == null) return;
+        if (code == 0) { log("Deleted."); requestList(); return; }
+        log("The recorder answered the delete with code " + code + ". Checking whether " + f.fileName() + " is still there ...");
+        delCheck = f;
+        send(Protocol.T_FILE, Protocol.C_IMPORT, Protocol.importParams(f.fileName(), 0));
+        ui.postDelayed(delCheckTimeout, 5000);
+    }
+
+    /** result: 1 = the recorder has no such file, 0 = it is still there, -1 = no clear answer. */
+    private void endDeleteCheck(int result) {
+        ui.removeCallbacks(delCheckTimeout);
+        Protocol.DeviceFile f = delCheck;
+        delCheck = null;
+        if (f == null) return;
+        if (result == 1) {
+            log("Deleted: " + f.fileName() + " is no longer on the recorder.");
+            requestList();
+        } else if (result == 0) {
+            send(Protocol.T_FILE, Protocol.C_ABORT, null);
+            log("Delete failed: " + f.fileName() + " is still on the recorder.");
+        } else {
+            log("Delete not confirmed: no clear answer from the recorder. Tap List recordings to check.");
+        }
     }
 
     // ------------------------------------------------------------------ incoming packets
@@ -582,13 +621,17 @@ public class MainActivity extends Activity {
                 lastDataAt = System.currentTimeMillis();
                 if (dlFile != null && received % (256 * 1024) < body.length)
                     log("  " + received * 100 / Math.max(1, dlFile.size) + " %");
+            } else if (cmd == Protocol.C_IMPORT_BEGIN && delCheck != null) {
+                ui.post(() -> endDeleteCheck(0));
+            } else if (cmd == Protocol.C_IMPORT_END && delCheck != null) {
+                int code = body.length > 0 ? body[0] & 0xFF : -1;
+                ui.post(() -> endDeleteCheck(code == 1 ? 1 : -1));
             } else if (cmd == Protocol.C_IMPORT_END) {
                 int code = body.length > 0 ? body[0] & 0xFF : -1;
                 ui.post(() -> onDownloadEnd(code));
             } else if (cmd == Protocol.C_DELETE_ACK) {
-                boolean ok = body.length > 0 && body[0] == 0;
-                log(ok ? "Deleted." : "Delete failed.");
-                if (ok) requestList();
+                int code = body.length > 0 ? body[0] & 0xFF : -1;
+                ui.post(() -> onDeleteAck(code));
             }
         }
     }

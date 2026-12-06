@@ -14,6 +14,15 @@ The recording is a 58-second phone call the card recorded in call mode (116,320 
 | Share | The share sheet offers the `.ogg` file; the transcript arrives as text in the receiving app (here a new SMS, which was then discarded; SMS itself does not accept `.ogg` attachments) | [android-5-share](tested/android-5-share.webp), [android-6-share-text](tested/android-6-share-text.webp) |
 | Delete from the card | Confirmation, "Deleted.", list shows 0 recordings | [android-7-delete-confirm](tested/android-7-delete-confirm.webp), [android-8-deleted](tested/android-8-deleted.webp) |
 
+## Android sample 1.1.1 (Xiaomi Mi 6, Android 9)
+
+Tested on 6 December 2026 with a second CB08 card (firmware V1.0.0) and a 20-second recording made with remote recording.
+
+| Step | Result |
+|---|---|
+| Delete from the card | "Deleting note20261206-121955.opus ...", "Deleted.", list shows 0 recordings. A 2-2 request for the same name sent from a PC afterwards got 2-5 with 1 (no such file) |
+| Refused delete | This card answered 2-13 with 0, so the 2-2 check after a refusal did not run in this test. The same check runs in the reference app, where a card that answers 2-13 with 1 was confirmed deleted |
+
 ## Reference app, sample edition 1.0.5 (Xiaomi Mi 6, Android 9)
 
 This is the app that comes with a sample order, not the free sample in this repository. Tested on 2 November 2026 with recordings of one hour each.
