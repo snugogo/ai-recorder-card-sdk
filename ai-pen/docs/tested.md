@@ -32,7 +32,7 @@ Signing certificate: recorder-sample, certificate SHA-256
 `81:5B:11:12:3D:8E:92:64:53:17:3F:16:92:06:65:F5:10:93:57:A1:BD:EF:56:C9:44:A6:AD:49:0F:3A:0B:FE`  
 (DN: CN=AI HW Stack Recorder Sample, O=AI HW Stack, C=CN).
 
-The same listed file of 28,016,640 bytes was downloaded completely three times over Wi-Fi / FTP. Each copy started with an AAC ADTS header (`fff3 48c4`) and matched the listed size. Each run wrote `0x07`, got no reply in 2.5 s, then sent `0x87`-on and read parameters before the transfer. Credentials were read from the pen only and were not logged.
+The same listed file of 28,016,640 bytes was downloaded completely three times over Wi-Fi / FTP. Each copy started with an MP3 frame header (`fff3 48c4`: MPEG-2 Layer III, 32 kbit/s, 16 kHz, mono) and matched the listed size. Each run wrote `0x07`, got no reply in 2.5 s, then sent `0x87`-on and read parameters before the transfer. Credentials were read from the pen only and were not logged.
 
 | Date and time (Beijing time) | Result |
 |---|---|

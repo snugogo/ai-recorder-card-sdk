@@ -100,7 +100,7 @@ Each entry:
 | Duration | 4 | Big-endian, seconds |
 | Entry CRC field | 2 | The draft marks this as unused |
 
-Do not assume every recording uses the same format, and do not assume a fixed file-name prefix. A tested 2026-11-09 sample was MP3: 16 kHz, mono, 32 kbit/s, with a 512-byte marker header at the start of the file. A 28,016,640-byte file transferred completely with this sample on 2026-11-29 and 2026-11-30 had an AAC ADTS header (`fff3 48c4`) and matched the listed size. The draft suggests deleting files already on the device after listing them; **do not do that in the sample edition**.
+Do not assume every recording uses the same format, and do not assume a fixed file-name prefix. A tested 2026-11-09 sample was MP3: 16 kHz, mono, 32 kbit/s, with a 512-byte marker header at the start of the file. A 28,016,640-byte file transferred completely with this sample on 2026-11-29 and 2026-11-30 was also MP3 (frame header `fff3 48c4`: 16 kHz, mono, 32 kbit/s) and matched the listed size. The draft suggests deleting files already on the device after listing them; **do not do that in the sample edition**.
 
 ---
 
@@ -128,7 +128,7 @@ The sample edition should resume from the last byte received, and must not delet
 
 ## 6. Wi-Fi on/off and FTP transfer (tested)
 
-Large files go over the pen's own SoftAP and FTP, which is faster than Bluetooth. Figures below are measured results, not guarantees. On 2026-11-09 a file of about 9.4 MB took about 14.2 seconds (around 643 KB/s). On 2026-11-29 the official app 1.1.33-pro transferred 28,016,640 bytes in 39,777 ms (about 688 KB/s). On 2026-11-29 and 2026-11-30 the same file was transferred completely three times with this sample on a Xiaomi Mi 6, in about 38.4–38.9 s, about 703–713 KB/s, with an AAC ADTS header. The tested FTP endpoint was `192.168.4.1:2121` (still use the value you read). In practice, files under about 2 MB are often better over Bluetooth, because switching the SoftAP on and confirming the system network dialog takes time.
+Large files go over the pen's own SoftAP and FTP, which is faster than Bluetooth. Figures below are measured results, not guarantees. On 2026-11-09 a file of about 9.4 MB took about 14.2 seconds (around 643 KB/s). On 2026-11-29 the official app 1.1.33-pro transferred 28,016,640 bytes in 39,777 ms (about 688 KB/s). On 2026-11-29 and 2026-11-30 the same file was transferred completely three times with this sample on a Xiaomi Mi 6, in about 38.4–38.9 s, about 703–713 KB/s; the file was MP3. The tested FTP endpoint was `192.168.4.1:2121` (still use the value you read). In practice, files under about 2 MB are often better over Bluetooth, because switching the SoftAP on and confirming the system network dialog takes time.
 
 Recommended sequence (matches this extract2 sample and the official app 1.1.33-pro on a real unit):
 
@@ -140,7 +140,7 @@ Recommended sequence (matches this extract2 sample and the official app 1.1.33-p
 6. Send `0x87 00` to switch Wi-Fi off **only if `0x87`-on was actually written**, wait for `87 00 01`, then leave the SoftAP. On failure, still switch the SoftAP off if it was started. You may fall back to Bluetooth.
 7. Do not send other Bluetooth commands during the Wi-Fi session.
 
-**FTP itself has no TLS.** On tested units the file is transferred as stored, not as ciphertext (a 2026-11-09 sample was MP3; the 28,016,640-byte file completed on 2026-11-29 and 2026-11-30 had an AAC ADTS header). Anyone who can join the SoftAP and recover the credentials over BLE can take the files. Do not log passwords, and do not describe the Wi-Fi path as an encrypted channel.
+**FTP itself has no TLS.** On tested units the file is transferred as stored, not as ciphertext (a 2026-11-09 sample was MP3; the 28,016,640-byte file completed on 2026-11-29 and 2026-11-30 was also MP3). Anyone who can join the SoftAP and recover the credentials over BLE can take the files. Do not log passwords, and do not describe the Wi-Fi path as an encrypted channel.
 
 Do not use the other custom TCP protocol (frame header `0xfcfcfcfc`, used by a different model) on AI PEN. The tested fast path on this product is FTP.
 

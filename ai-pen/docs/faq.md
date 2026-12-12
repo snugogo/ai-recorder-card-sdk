@@ -18,7 +18,7 @@ This is the product as shipped, not a temporary gap while device authentication 
 - switch the pen's SoftAP on over BLE and read the transfer parameters over BLE;
 - the SoftAP password and the FTP password are recovered with a per-byte XOR with `0xFF`, not AES;
 - FTP itself has no TLS;
-- recordings are transferred as stored on the device. A 2026-11-09 sample was MP3; a 28,016,640-byte file transferred completely with this sample on 2026-11-29 and 2026-11-30 had an AAC ADTS header.
+- recordings are transferred as stored on the device. A 2026-11-09 sample was MP3; a 28,016,640-byte file transferred completely with this sample on 2026-11-29 and 2026-11-30 was also MP3 (frame header `fff3 48c4`: 16 kHz, mono, 32 kbit/s).
 
 Anyone who can join the SoftAP and recover the credentials over BLE can take the files. Your implementation must read credentials from the device at runtime. **Do not hard-code them, and do not write them to logs or show them in a demo.** Do not describe the Wi-Fi path as an encrypted channel. If parameters are missing, this sample fails the transfer; it does not fill in a default password.
 

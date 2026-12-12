@@ -32,7 +32,7 @@ applicationId：`com.aihwstack.aipen.sample`，versionName 0.1.0 / versionCode 1
 `81:5B:11:12:3D:8E:92:64:53:17:3F:16:92:06:65:F5:10:93:57:A1:BD:EF:56:C9:44:A6:AD:49:0F:3A:0B:FE`  
 （DN：CN=AI HW Stack Recorder Sample, O=AI HW Stack, C=CN）。
 
-同一份列表文件 28,016,640 字节，用 Wi-Fi / FTP 完整传完三次。文件头均为 AAC ADTS（`fff3 48c4`），大小与列表一致。三次都先写 `0x07`，2.5 秒无回复后发送 `0x87-on`，读到参数后再传。凭据只从笔读取，不写入日志。
+同一份列表文件 28,016,640 字节，用 Wi-Fi / FTP 完整传完三次。文件头均为 MP3 帧头（`fff3 48c4`：MPEG-2 Layer III、32 kbit/s、16 kHz、单声道），大小与列表一致。三次都先写 `0x07`，2.5 秒无回复后发送 `0x87-on`，读到参数后再传。凭据只从笔读取，不写入日志。
 
 | 日期与时间（北京时间） | 结果 |
 |---|---|
