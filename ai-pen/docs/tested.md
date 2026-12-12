@@ -21,7 +21,7 @@ The source in this folder is now sample 0.1.2 (versionName 0.1.2 / versionCode 3
 - Replies are matched by command byte. On 2026-12-12 a pen on firmware 1.2.6 was pushing `0xA8` input-level frames on `FFE2` about ten times a second (it does this while recording). The 0.1.0 code read them as the battery (107%) and as a garbled firmware version. A build with this fix read battery 95% and firmware 1.2.6 from the same pen.
 - An empty list (`FF 00 04 13 00` + CRC16, seen on the same pen on 2026-12-12) is read as zero files.
 
-Not yet retested with 0.1.2 on a unit: listing a pen that holds recordings, and a Wi-Fi / FTP transfer.
+Retested with 0.1.2 on 2026-12-12 on a Xiaomi Mi 6 (Android 9) with another CW-P08 on firmware 1.2.6: battery 78% and firmware 1.2.6 were read correctly, also while the pen was recording; list `1 packets, 3 of 3 rows` (4 of 4 after one more recording); Bluetooth download of a 40,960-byte file (86 packets, no gaps); Wi-Fi / FTP downloads of a 40,960-byte and a 2,097,152-byte file, both complete. While the pen is recording it answers the list request with an empty list (`0 of 0 rows`); stop recording, then refresh. Starting a new SoftAP session right after the previous one ended was refused once (`ftp banner refused`); wait a few seconds between sessions. That unit held only 4 recordings, so a list spanning several packets was not exercised on it; that path is covered by unit tests.
 
 ## Retests of this sample APK on the Xiaomi Mi 6 (extract2)
 
