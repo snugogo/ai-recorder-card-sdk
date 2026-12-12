@@ -6,7 +6,7 @@ AI PEN talks over Bluetooth LE and can open its own SoftAP so larger files can b
 
 The package is the sample-edition protocol and a plain-Java Android sample that connects, lists recordings, downloads over Bluetooth, switches the pen's Wi-Fi on, reads the transfer parameters over BLE, and downloads with passive FTP. **The core Wi-Fi path is part of this public sample**; it is not held back for a paid sample order. This sample does not send `0xA3` or `0x14`.
 
-The source in [android-sample/](android-sample/) matches a signed sample APK that was retested three times on a Xiaomi Mi 6 (Android 9) with complete Wi-Fi / FTP transfers of a 28,016,640-byte file (about 703–713 KB/s; AAC ADTS header). That APK is not published in this repository's Releases. Bluetooth download with this sample on the same phone was about 31 KB/s, steady; a full 28,016,640-byte Bluetooth download has not been completed with this sample.
+The source in [android-sample/](android-sample/) matches a signed sample APK that was retested three times on a Xiaomi Mi 6 (Android 9) with complete Wi-Fi / FTP transfers of a 28,016,640-byte file (about 703–713 KB/s; the file was MP3, 16 kHz, mono, 32 kbit/s). That APK is not published in this repository's Releases. Bluetooth download with this sample on the same phone was about 31 KB/s, steady; a full 28,016,640-byte Bluetooth download has not been completed with this sample.
 
 **Sample 0.1.2 (2026-12-12):** the file list keeps every entry across packets, replies are matched by command byte (a recording pen pushes `0xA8` level frames that older code read as battery or firmware), and an empty list is read as zero files. The Wi-Fi / FTP and Bluetooth download paths are unchanged from the retested APK. See [docs/tested.md](docs/tested.md).
 

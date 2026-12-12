@@ -21,7 +21,7 @@ This is sample 0.1.2. Its download paths are the same as in the signed sample AP
 
 ## Retested on Xiaomi Mi 6 (Android 9), firmware 1.2.6
 
-Three complete Wi-Fi / FTP downloads of the same listed file, 28,016,640 bytes, header AAC ADTS, size matched the list. About 703–713 KB/s (about 38.4–38.9 s). Official app 1.1.33-pro on 2026-11-29 completed the same size in 39,777 ms, about 688 KB/s. FTP endpoint observed: `192.168.4.1:2121` (still read from the pen at runtime).
+Three complete Wi-Fi / FTP downloads of the same listed file, 28,016,640 bytes, MP3 (frame header `fff3 48c4`: 16 kHz, mono, 32 kbit/s), size matched the list. About 703–713 KB/s (about 38.4–38.9 s). Official app 1.1.33-pro on 2026-11-29 completed the same size in 39,777 ms, about 688 KB/s. FTP endpoint observed: `192.168.4.1:2121` (still read from the pen at runtime).
 
 Bluetooth download on this sample on the same phone was about 31 KB/s, steady. A full 28,016,640-byte download over Bluetooth was not completed with this sample. Do not expect or claim a Bluetooth rate clearly faster than about 31 KB/s.
 
