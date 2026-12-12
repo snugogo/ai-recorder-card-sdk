@@ -1,7 +1,7 @@
 # AI PEN (CW-P08) developer FAQ
 
-Date: 2026-11-29 (Asia/Shanghai)  
-This FAQ applies only to AI PEN / WIFI PEN (internal model CW-P08), in the `ai-pen/` folder of [snugogo/ai-recorder-card-sdk](https://github.com/snugogo/ai-recorder-card-sdk). The [CB08 card FAQ](../../docs/faq.md) at the repository root does not apply here. Do not mix the two products, and do not change the CB08 FAQ so that it also covers AI PEN.
+Date: 2026-11-30 (Asia/Shanghai)  
+This FAQ applies only to AI PEN / WIFI PEN (internal model CW-P08). The [CB08 card FAQ](https://github.com/snugogo/ai-recorder-card-sdk/blob/main/docs/faq.md) does not apply here. Do not merge the two or change the scope of the CB08 FAQ.
 
 ## Does the device authenticate my app after I connect?
 
@@ -9,7 +9,7 @@ This FAQ applies only to AI PEN / WIFI PEN (internal model CW-P08), in the `ai-p
 
 Binding in the official app, and any encryption that lives on the phone or in an on-phone vault, is **app policy only**. It is not device authentication. Another app can bypass those policies. Do not describe official-app binding or phone-side / vault encryption as device authentication or as on-device recording encryption.
 
-This is the product as shipped, not a temporary gap while the factory adds device authentication. The factory is not implementing device-side authentication. Do not claim that CW-P08 is more secure than CB08, and do not describe device authentication as a feature that is coming soon. On both products, any app that can connect over Bluetooth can retrieve recordings with the protocol.
+This is the product as shipped, not a temporary gap while device authentication is added. Do not claim that CW-P08 is more secure than CB08, and do not describe device authentication as a feature that is coming soon. On both products, any app that can connect over Bluetooth can retrieve recordings with the protocol.
 
 ## Is the Wi-Fi transfer encrypted?
 
@@ -18,19 +18,21 @@ This is the product as shipped, not a temporary gap while the factory adds devic
 - switch the pen's SoftAP on over BLE and read the transfer parameters over BLE;
 - the SoftAP password and the FTP password are recovered with a per-byte XOR with `0xFF`, not AES;
 - FTP itself has no TLS;
-- recordings are transferred as stored on the device (the 2026-11-09 sample was MP3).
+- recordings are transferred as stored on the device. A 2026-11-09 sample was MP3; a 28,016,640-byte file transferred completely with this sample on 2026-11-29 and 2026-11-30 had an AAC ADTS header.
 
-Anyone who can join the SoftAP and recover the credentials over BLE can take the files. Your implementation must read credentials from the device at runtime. **Do not hard-code them, and do not write them to logs or show them in a demo.** Do not describe the Wi-Fi path as an encrypted channel.
+Anyone who can join the SoftAP and recover the credentials over BLE can take the files. Your implementation must read credentials from the device at runtime. **Do not hard-code them, and do not write them to logs or show them in a demo.** Do not describe the Wi-Fi path as an encrypted channel. If parameters are missing, this sample fails the transfer; it does not fill in a default password.
 
 ## What does the public sample do?
 
-It scans and connects to an AI PEN, reads battery and firmware version, lists recordings, downloads over Bluetooth (with resume), switches Wi-Fi on, reads the transfer parameters over BLE, and downloads with passive FTP. That Wi-Fi path is part of this stage-1 public package; it is not held back for the sample-order stage.
+It scans and connects to an AI PEN, reads battery and firmware version, lists recordings, downloads over Bluetooth, switches Wi-Fi on, reads the transfer parameters over BLE, and downloads with passive FTP. That Wi-Fi path is part of this stage-1 public package; it is not held back for the sample-order stage.
 
-The public sample does **not** include delete, wipe, format, reset, power-off or OTA helpers, and it does not include the source of the official store app or the mini-program.
+The sample writes `0x07` and waits 2500 ms: if the pen replies and is recording or paused, Wi-Fi is not started; if there is no reply, it still sends `0x87` to switch the SoftAP on. Android 9 may show a “turn WLAN on or off” dialog; tap Allow once. This sample does not send `0xA3` and does not send `0x14`.
+
+The public sample does **not** include delete, wipe, format, reset, power-off or OTA helpers, and it does not include the source of the official store app or the mini-program. A matching APK has been retested on a Xiaomi Mi 6. It is not in this repository and has not been attached to a Release.
 
 ## What comes with a sample order or a volume order?
 
-The stage structure matches CB08. Prices and lead times will be written into a formal quote; do not reuse CB08 unit prices for AI PEN.
+The stage structure matches CB08. Prices and lead times will be written into a formal quote; do not reuse unit prices from other products.
 
 - After payment for a sample order: the complete Android reference app source (download queue, transcoding, fuller error handling, a complete project), on top of the public materials. There is no one-to-one engineering support.
 - After payment for a first order of 1,000 units or more: the order-edition protocol, the order-edition reference implementation, and engineering support (terms go in the formal quote).
@@ -39,7 +41,7 @@ The official store app (Play / iOS) and WeChat mini-program source are not provi
 
 ## Can I read remaining storage? Which firmware is this?
 
-On firmware 1.2.6 the app shows remaining storage as "—". Storage-query commands from the vendor draft have not been verified on current firmware; do not treat them as a shipped capability. The firmware command returns three ASCII digits, for example `126` for 1.2.6.
+On firmware 1.2.6 the official app shows remaining storage as "—". Storage-query commands from the vendor draft have not been verified on current firmware; do not treat them as a shipped capability. The firmware command returns three ASCII digits, for example `126` for 1.2.6. This public sample reads battery and firmware; it does not send `0x14`.
 
 ## Do I need an account, an API key or a partner agreement to talk to the pen?
 
@@ -55,7 +57,13 @@ The protocol is the same. The public sample in this repository is Android for no
 
 ## How fast are Bluetooth and Wi-Fi downloads?
 
-Treat these as measured results, not guaranteed figures. An earlier Bluetooth download was about 31 KB/s. On 2026-11-09 a file of about 9.4 MB took about 14.2 seconds over FTP (around 643 KB/s). On 2026-11-29, firmware 1.2.6, official app 1.1.33-pro on a Xiaomi MI 6 used SoftAP and passive FTP for a recording dated 2026-11-29 16:06, duration 1:56:44, shown in the app as 26.7 MB. The official-app log recorded 28,016,640 bytes in 39,777 ms (688 KB/s) from FTP endpoint `192.168.4.1:2121`. Joining Wi-Fi took about 14.9 s. UI progress during the transfer was about 500–738 KB/s. Wi-Fi was switched off afterwards. That run was the official app. The sample APK in this folder has not been built and retested on that phone. Details: [tested.md](tested.md). In practice, files under about 2 MB are often better over Bluetooth, because switching the SoftAP on and confirming the system network dialog takes time.
+Treat these as measured results, not guaranteed figures.
+
+- Bluetooth download with this sample on a Xiaomi Mi 6 was about 31 KB/s, steady. A full 28,016,640-byte Bluetooth download has not been completed with this sample. Do not design or claim a rate clearly faster than about 31 KB/s.
+- On 2026-11-09 a file of about 9.4 MB took about 14.2 seconds over FTP (around 643 KB/s).
+- On 2026-11-29 and 2026-11-30 the same 28,016,640-byte file was transferred completely three times over Wi-Fi / FTP with this sample on a Xiaomi Mi 6, in about 38.4–38.9 s, about 703–713 KB/s. The official app 1.1.33-pro transferred the same size in 39,777 ms, about 688 KB/s. The tested FTP endpoint was `192.168.4.1:2121`.
+
+In practice, files under about 2 MB are often better over Bluetooth, because switching the SoftAP on and confirming the system network dialog takes time.
 
 ## Can I update the firmware over Bluetooth?
 

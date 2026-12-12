@@ -1,43 +1,51 @@
 # Tested on a real AI PEN (CW-P08)
 
-Date: 2026-11-29 (Asia/Shanghai)  
-Unit: AI PEN (CW-P08), advertised name `AI PEN`. Phone: Xiaomi MI 6 (Android 9). Official app `com.aihwstack.airecorder.demo` 1.1.33-pro (versionCode 156), used only to show the protocol path. This is not the sample APK from this folder. That sample APK has not been built from `android-sample/` and has not been retested on this phone.
+Date: 2026-11-30 (Asia/Shanghai)  
+Phone: Xiaomi Mi 6 (Android 9). The unit advertised as `AI PEN`. Tested firmware: 1.2.6 (version string `126`).
 
-This page records behaviour we have seen on a real unit. It contains no passwords, keys or full logs.
+This page records behaviour we have seen on a real unit. It contains no passwords, SSIDs, keys or full logs. Times below are Beijing time (Asia/Shanghai).
 
-## Firmware and connection
+## Firmware and connection (earlier tests)
 
 | Date | Firmware | Result |
 |---|---|---|
-| 2026-10-18 and 2026-11-09 | 1.2.0 (string `120`) | Open GATT once the service UUIDs are known; no pairing; no mandatory device authentication. The "verify within one second of connect" rule was not enforced. SoftAP / FTP passwords use a per-byte XOR, not AES. FTP has no TLS. On 2026-11-09 a file of about 9.4 MB took about 14.2 seconds over FTP (around 643 KB/s). Recordings were transferred as stored (that sample was MP3). |
+| 2026-10-18 and 2026-11-09 | 1.2.0 (string `120`) | Open GATT once the service UUIDs are known; no pairing; no mandatory device authentication. The "verify within one second of connect" rule was not enforced. SoftAP / FTP passwords use a per-byte XOR, not AES. FTP has no TLS. On 2026-11-09 a file of about 9.4 MB took about 14.2 seconds over FTP (around 643 KB/s). That sample was transferred as stored (MP3). |
 | 2026-11-28 | 1.2.6 (string `126`) | The one-second rule was still not enforced. Draft command `0x12`, marked unsupported in the draft, produced no reply. The extra 14 bytes on `0x91` were not checked. `0x82` produced a reply, but the observed behaviour was deterministic and the algorithm is unpublished, so this is not device authentication. |
-| 2026-11-29 | 1.2.6, the bench unit | The official app showed: connected · CW-P08, battery 71%, remaining storage "—", firmware 1.2.6. The list showed 12 recordings, then 13 after a refresh. |
+| 2026-11-29 | 1.2.6 | Official app 1.1.33-pro (`com.aihwstack.airecorder.demo`, versionCode 156) showed: connected, battery 71%, remaining storage "—", firmware 1.2.6. Later the same day the official app completed a Wi-Fi SoftAP + FTP transfer of a 28,016,640-byte recording in 39,777 ms, about 688 KB/s; FTP was `192.168.4.1:2121`. The official app also completed a 4 KB, one-second Bluetooth download (a small file over BLE; not a Bluetooth speed result). |
 
-## Demo on 2026-11-29 (CW-P08 only in the download flow)
+## 2026-12-12: sample 0.1.2 (list and reply fixes)
 
-A CB08 also appeared on the scan page because it was nearby. The demo connected only to the bench unit.
+The source in this folder is now sample 0.1.2 (versionName 0.1.2 / versionCode 3). A matching APK is not in this repository and has not been attached to a GitHub Release. Compared with the 0.1.0 extract2 APK retested below, it changes three things. The Wi-Fi / FTP and Bluetooth download paths are unchanged.
 
-- After connect, the recordings list and the Device tab showed battery, firmware 1.2.6 and remaining storage as "—".
-- After refresh, a new recording appeared: 2026-11-29 11:59, 1 second, 4 KB, with a Download action.
-- Tapping Download showed progress ("Downloading"), then the row changed to "Play / on phone only". That was a completed Bluetooth download. A small file going over Bluetooth matches the existing rule of thumb that files under about 2 MB are often better over Bluetooth.
+- File list: the bodies of all list packets are joined before the entries are parsed, and only the last packet loses its CRC16. Checked against a 4-packet list captured from firmware 1.2.6 on 2026-12-11: 16 of 16 entries, names intact.
+- Replies are matched by command byte. On 2026-12-12 a pen on firmware 1.2.6 was pushing `0xA8` input-level frames on `FFE2` about ten times a second (it does this while recording). The 0.1.0 code read them as the battery (107%) and as a garbled firmware version. A build with this fix read battery 95% and firmware 1.2.6 from the same pen.
+- An empty list (`FF 00 04 13 00` + CRC16, seen on the same pen on 2026-12-12) is read as zero files.
 
-## Wi-Fi SoftAP and passive FTP (2026-11-29, official app)
+Not yet retested with 0.1.2 on a unit: listing a pen that holds recordings, and a Wi-Fi / FTP transfer.
 
-Same phone (Xiaomi MI 6) and the same CW-P08 on firmware 1.2.6, later the same day, still official app 1.1.33-pro. This was not the sample APK in `android-sample/`.
+## Retests of this sample APK on the Xiaomi Mi 6 (extract2)
 
-- Recording shown in the app: 2026-11-29 16:06, duration 1:56:44, size shown as 26.7 MB.
-- The phone joined the pen's SoftAP and downloaded that file with passive FTP. Joining Wi-Fi took about 14.9 s.
-- FTP endpoint for this transfer: `192.168.4.1:2121`.
-- Official-app log: 28,016,640 bytes in 39,777 ms (688 KB/s).
-- UI progress during the transfer was about 500–738 KB/s.
-- Wi-Fi was switched off after the transfer.
+Matching package (not in this repository, not in Releases): `ai-pen-sample-0.1.0-extract2.apk` (41,522 bytes).  
+SHA-256: `56e825b4292bbdfd0b794d4a58cbade71855cbc8d1f32181f6d991bddb20867d`  
+applicationId: `com.aihwstack.aipen.sample`, versionName 0.1.0 / versionCode 1, `android.useAndroidX=false`.  
+Signing certificate: recorder-sample, certificate SHA-256  
+`81:5B:11:12:3D:8E:92:64:53:17:3F:16:92:06:65:F5:10:93:57:A1:BD:EF:56:C9:44:A6:AD:49:0F:3A:0B:FE`  
+(DN: CN=AI HW Stack Recorder Sample, O=AI HW Stack, C=CN).
 
-The SoftAP SSID and the Wi-Fi and FTP passwords from this run are not written here. Read them from the device at runtime. Do not hard-code or log them.
+The same listed file of 28,016,640 bytes was downloaded completely three times over Wi-Fi / FTP. Each copy started with an AAC ADTS header (`fff3 48c4`) and matched the listed size. Each run wrote `0x07`, got no reply in 2.5 s, then sent `0x87`-on and read parameters before the transfer. Credentials were read from the pen only and were not logged.
+
+| Date and time (Beijing time) | Result |
+|---|---|
+| Installed 2026-11-29 23:45:54; `0x07` at 23:48:09 with no reply; `0x87`-on at 23:48:12; destination mtime 23:49:09 | About 38.4 s, about 713 KB/s. No system WLAN dialog. |
+| Destination mtime 2026-11-30 10:01:50 | About 38.6 s, about 709 KB/s. A system dialog appeared and was not tapped immediately; the join was allowed shortly afterwards. |
+| Destination mtime 2026-11-30 10:25:08 | About 38.9 s, about 703 KB/s. Allow once was tapped on the MIUI “turn WLAN on or off” dialog (signed AI PEN Sample). The dialog did not show an SSID, password or PIN. |
+
+After each transfer the SoftAP was switched off and the phone returned to its previous network. The tested FTP endpoint was `192.168.4.1:2121` (do not hard-code it; use the value read from the pen).
+
+Bluetooth: this sample ran at about 31 KB/s, steady, on the same Xiaomi Mi 6, consistent with the official app's comment of about 31 KB/s. A full 28,016,640-byte Bluetooth download has not been completed with this sample. Do not design or claim a rate clearly faster than about 31 KB/s.
+
+This folder matches the retested extract2 source. A matching APK is not in this repository and has not been attached to a GitHub Release.
 
 ## Security (describe it as shipped)
 
-CW-P08 and CB08 are in the same class: the device does not authenticate the app. Official-app binding, and phone-side or vault encryption, are app policy only and can be bypassed by another app. Do not claim that CW-P08 is more secure than CB08. Do not describe device authentication or on-device recording encryption as shipping or as a feature that is coming soon. The factory is not implementing device-side authentication. This is the product as shipped, not a temporary gap. The Wi-Fi path is open GATT plus XOR-obfuscated credentials, and FTP has no TLS.
-
-## Sample APK in this folder
-
-The 2026-11-29 Bluetooth download and the Wi-Fi / FTP transfer above were done with the official app, to show the device and the protocol path. The sample APK in `android-sample/` has **not** been built from this folder and has **not** been retested on the Xiaomi MI 6. Do not present these results as measurements or screenshots of that sample. The Wi-Fi-on, parameter-read and passive-FTP code in the sample follows the same protocol, reads SSID and FTP parameters from the device at runtime, and does not log them.
+CW-P08 and CB08 are in the same class: there is no device-side authentication. Official-app binding and phone-side or vault encryption are app policy only, not device authentication. Do not claim that CW-P08 is more secure than CB08, and do not describe device authentication as a feature that is coming soon. This is the product, not a temporary gap. Wi-Fi transfer remains open GATT plus XOR-obfuscated credentials, and FTP has no TLS.

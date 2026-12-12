@@ -4,9 +4,13 @@ This folder is the **stage-1 public package** for AI PEN (also called WIFI PEN; 
 
 AI PEN talks over Bluetooth LE and can open its own SoftAP so larger files can be transferred with passive FTP. The CB08 card does not use Wi-Fi. Nothing in this folder applies to CB08.
 
-The package is the sample-edition protocol and a plain-Java Android sample that connects, lists recordings, downloads over Bluetooth (with resume), switches the pen's Wi-Fi on, reads the transfer parameters over BLE, and downloads with passive FTP. **The core Wi-Fi path is part of this public sample**; it is not held back for a paid sample order.
+The package is the sample-edition protocol and a plain-Java Android sample that connects, lists recordings, downloads over Bluetooth, switches the pen's Wi-Fi on, reads the transfer parameters over BLE, and downloads with passive FTP. **The core Wi-Fi path is part of this public sample**; it is not held back for a paid sample order. This sample does not send `0xA3` or `0x14`.
 
-The sample APK has **not** been built from this folder and has **not** been retested on a Xiaomi MI 6. Figures in [docs/tested.md](docs/tested.md) from 2026-11-29 were taken with the official app, not with this sample.
+The source in [android-sample/](android-sample/) matches a signed sample APK that was retested three times on a Xiaomi Mi 6 (Android 9) with complete Wi-Fi / FTP transfers of a 28,016,640-byte file (about 703–713 KB/s; AAC ADTS header). That APK is not published in this repository's Releases. Bluetooth download with this sample on the same phone was about 31 KB/s, steady; a full 28,016,640-byte Bluetooth download has not been completed with this sample.
+
+**Sample 0.1.2 (2026-12-12):** the file list keeps every entry across packets, replies are matched by command byte (a recording pen pushes `0xA8` level frames that older code read as battery or firmware), and an empty list is read as zero files. The Wi-Fi / FTP and Bluetooth download paths are unchanged from the retested APK. See [docs/tested.md](docs/tested.md).
+
+Before switching Wi-Fi on, the sample writes `0x07` and waits 2500 ms. If the pen replies and is recording or paused, Wi-Fi is not started. If there is no reply, the sample still sends `0x87` to switch the SoftAP on. On Android 9 the system may show a “turn WLAN on or off” dialog; tap Allow once. The dialog does not show the SSID or password.
 
 ## Docs
 
@@ -20,25 +24,25 @@ See [android-sample/](android-sample/). Open it in Android Studio (AGP 8.2, comp
 
 The sample:
 
-- scans for `AI PEN` / `AI-RTCAPEN`
+- scans for `AI PEN` / `AI-RTCAPEN` / `CW-P08` (case-insensitive). The connected/list UI shows the official model **CW-P08**, not the raw advertised name.
 - reads battery and firmware
 - lists recordings
-- downloads over Bluetooth, with resume
+- downloads over Bluetooth (`GET_CANCEL` then `GET_START`; it does not send `0xA3`)
 - switches Wi-Fi on, reads SoftAP and FTP parameters over BLE, and downloads with passive FTP
 
-It will **not** send delete, wipe, format, reset, power-off or OTA commands. SSID, passwords and FTP parameters are read from the device at runtime, never hard-coded, and must not be logged.
+It will **not** send delete, wipe, format, reset, power-off, OTA or `0x14` commands. SSID, passwords and FTP parameters are read from the device at runtime, never hard-coded, and must not be logged.
 
-On Android 6–11, allow Location and switch Location on, otherwise Bluetooth scanning finds nothing. Android 10 and later usually asks the user to confirm joining the pen's SoftAP.
+On Android 6–11, allow Location and switch Location on, otherwise Bluetooth scanning finds nothing. Android 10 and later usually asks the user to confirm joining the pen's SoftAP. Android 9 may show a “turn WLAN on or off” dialog (Allow once).
 
 ## Security, as shipped
 
-AI PEN and the CB08 card are in the same class: **there is no device-side authentication**. Once you know the GATT service UUIDs you can talk to the device. Binding in the official app, and any encryption on the phone or in an on-phone vault, is app policy only and can be bypassed by another app. Do not claim that CW-P08 is more secure than CB08. Do not describe device authentication or on-device recording encryption as shipping or as a feature that is coming soon. The factory is not implementing device-side authentication. This is the product as shipped, not a temporary gap.
+AI PEN and the CB08 card are in the same class: **there is no device-side authentication**. Once you know the GATT service UUIDs you can talk to the device. Binding in the official app, and any encryption on the phone or in an on-phone vault, is app policy only and can be bypassed by another app. Do not claim that CW-P08 is more secure than CB08. Do not describe device authentication or on-device recording encryption as shipping or as a feature that is coming soon. This is the product as shipped, not a temporary gap.
 
 Wi-Fi transfer uses credentials read over BLE and recovered with a per-byte XOR (`0xFF`), not AES. FTP has no TLS. Recordings are transferred as stored on the device.
 
 ## What comes with an order
 
-The stage structure matches the CB08 package. Prices and lead times will be written into a formal quote; do not reuse CB08 unit prices for AI PEN.
+The stage structure matches the CB08 package. Prices and lead times will be written into a formal quote; do not reuse CB08 unit prices for AI PEN. Whether there is a license fee, royalty or per-device software fee for AI PEN will be stated in the formal quote; do not copy the CB08 “No license fee” wording onto this product.
 
 | | This public package | Sample order | First order of 1,000+ units |
 |---|---|---|---|
@@ -46,7 +50,7 @@ The stage structure matches the CB08 package. Prices and lead times will be writ
 | Code | Android sample: connect, list, Bluetooth download, Wi-Fi on, FTP | Plus the complete reference app source (Android only): queue, transcoding, fuller error handling | Plus order-edition source |
 | Help | GitHub Issues and Discussions on this repository | Self-service docs and source | Dedicated engineering support (terms in the formal quote) |
 
-The official store app (Play / iOS) and WeChat mini-program source are not provided at any stage. Whether there is a license fee, royalty or per-device software fee will be stated in the formal quote.
+The official store app (Play / iOS) and WeChat mini-program source are not provided at any stage.
 
 ## License
 

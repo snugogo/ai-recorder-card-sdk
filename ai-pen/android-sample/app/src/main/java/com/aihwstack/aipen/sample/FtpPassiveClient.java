@@ -1,5 +1,6 @@
 package com.aihwstack.aipen.sample;
 
+import java.io.BufferedOutputStream;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
@@ -7,15 +8,47 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.net.ConnectException;
 import java.net.InetSocketAddress;
+import java.net.NoRouteToHostException;
 import java.net.Socket;
-import java.nio.charset.StandardCharsets;
+import java.net.SocketTimeoutException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/**
- * Minimal FTP RETR in passive mode. Credentials are supplied by the caller
- * (read over BLE). This class never logs the username or password.
+import javax.net.SocketFactory;
+
+/*
+ * Passive FTP RETR extracted from the MIT-licensed airec-pen plugin
+ * (AirecPenPlugin.java: Ctl, probe, retr). Capacitor PluginCall /
+ * notifyListeners / @PluginMethod were stripped. Sockets are created with
+ * Network.getSocketFactory() only. Every transfer ends with QUIT and closes
+ * sockets in finally. Credentials, host, banner and PASV addresses are never
+ * written to the log; failures use redacted reason codes.
+ *
+ * Copyright (c) 2026 PINGOOD TECHNOLOGY CO. LIMITED / AIHWStack
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ *
+ * Field notes from the plugin (2026-10-18, MI 6 / fw 1.2.0): the FTP server
+ * serves ONE session at a time and refuses every new connection while a stuck
+ * one is open.
  */
 public final class FtpPassiveClient {
 
@@ -42,79 +75,145 @@ public final class FtpPassiveClient {
 
     private FtpPassiveClient() {}
 
-    public static void retr(Credentials cred, String remoteName, File dest, int timeoutMs, Progress progress)
-            throws IOException {
-        if (cred == null || isBlank(cred.host) || isBlank(cred.user) || cred.password == null) {
-            throw new IOException("FTP credentials missing; they must be read from the device over BLE");
-        }
-        Socket ctrl = new Socket();
+    /** Open a control connection long enough to read the banner, then QUIT. Banner text is discarded. */
+    public static void probe(SocketFactory sf, String host, int port, int ms) throws IOException {
+        if (sf == null) throw new IOException("ftp connect refused");
+        if (isBlank(host) || port <= 0) throw new IOException("FTP credentials missing");
+        Socket s = sf.createSocket();
         try {
-            ctrl.connect(new InetSocketAddress(cred.host, cred.port), timeoutMs);
-            ctrl.setSoTimeout(timeoutMs);
-            BufferedReader in = new BufferedReader(new InputStreamReader(ctrl.getInputStream(), StandardCharsets.US_ASCII));
-            OutputStream out = ctrl.getOutputStream();
-            expect(in, 220);
-            write(out, "USER " + cred.user);
-            expect(in, 331);
-            write(out, "PASS " + cred.password);
-            expect(in, 230);
-            write(out, "TYPE I");
-            expect(in, 200);
-            write(out, "PASV");
-            String pasv = expect(in, 227);
-            Matcher m = PASV.matcher(pasv);
-            if (!m.find()) throw new IOException("PASV reply had no host/port");
-            String dataHost = m.group(1) + "." + m.group(2) + "." + m.group(3) + "." + m.group(4);
-            int dataPort = Integer.parseInt(m.group(5)) * 256 + Integer.parseInt(m.group(6));
-            Socket data = new Socket();
-            try {
-                data.connect(new InetSocketAddress(dataHost, dataPort), timeoutMs);
-                data.setSoTimeout(timeoutMs);
-                write(out, "RETR " + remoteName);
-                expect(in, 150, 125);
-                long got = 0;
-                File parent = dest.getParentFile();
-                if (parent != null && !parent.exists() && !parent.mkdirs()) {
-                    throw new IOException("cannot create " + parent);
-                }
-                try (InputStream raw = data.getInputStream(); FileOutputStream fos = new FileOutputStream(dest)) {
-                    byte[] buf = new byte[16 * 1024];
-                    int n;
-                    while ((n = raw.read(buf)) >= 0) {
-                        if (n == 0) continue;
-                        fos.write(buf, 0, n);
-                        got += n;
-                        if (progress != null) progress.onProgress(got, -1);
+            connect(s, host, port, ms, "ftp banner");
+            s.setSoTimeout(ms);
+            Ctl c = new Ctl(s);
+            String banner = c.reply();
+            if (Ctl.code(banner) != 220) throw new IOException("ftp banner");
+            try { c.cmd("QUIT"); } catch (Exception ignored) {}
+        } finally {
+            try { s.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    public static long retr(Credentials cred, String remoteName, File dest, int timeoutMs,
+            Progress progress, SocketFactory sf, long size) throws IOException {
+        if (cred == null || isBlank(cred.host) || cred.port <= 0
+                || isBlank(cred.user) || cred.password == null) {
+            throw new IOException("FTP credentials missing");
+        }
+        if (sf == null) throw new IOException("ftp connect refused");
+        if (remoteName == null || dest == null) throw new IOException("ftp retr");
+        int connectMs = timeoutMs > 0 ? timeoutMs : 8000;
+        int ioMs = Math.max(connectMs, 15000);
+        Socket cs = sf.createSocket();
+        Socket ds = null;
+        Ctl c = null;
+        long got = 0;
+        try {
+            connect(cs, cred.host, cred.port, connectMs, "ftp connect");
+            cs.setSoTimeout(ioMs);
+            c = new Ctl(cs);
+            String l = c.reply();
+            if (Ctl.code(l) != 220) throw new IOException("ftp banner");
+            l = c.cmd("USER " + cred.user);
+            if (Ctl.code(l) == 331) l = c.cmd("PASS " + cred.password);
+            if (Ctl.code(l) != 230) throw new IOException("ftp login");
+            l = c.cmd("TYPE I");
+            if (Ctl.code(l) != 200) throw new IOException("ftp login");
+            l = c.cmd("PASV");
+            Matcher m = PASV.matcher(l);
+            if (Ctl.code(l) != 227 || !m.find()) throw new IOException("ftp pasv");
+            String dh = m.group(1) + "." + m.group(2) + "." + m.group(3) + "." + m.group(4);
+            int dp = Integer.parseInt(m.group(5)) * 256 + Integer.parseInt(m.group(6));
+            ds = sf.createSocket();
+            connect(ds, dh, dp, connectMs, "ftp connect");
+            ds.setSoTimeout(ioMs);
+            l = c.cmd("RETR " + remoteName);
+            int code = Ctl.code(l);
+            if (code != 150 && code != 125) throw new IOException("ftp retr");
+            File parent = dest.getParentFile();
+            if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                throw new IOException("ftp retr");
+            }
+            long lastEv = 0;
+            try (InputStream in = ds.getInputStream();
+                 OutputStream os = new BufferedOutputStream(new FileOutputStream(dest), 256 * 1024)) {
+                byte[] b = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(b)) > 0) {
+                    os.write(b, 0, n);
+                    got += n;
+                    long t = System.currentTimeMillis();
+                    if (progress != null && t - lastEv > 250) {
+                        lastEv = t;
+                        progress.onProgress(got, size);
                     }
                 }
-                expect(in, 226);
-            } finally {
-                try { data.close(); } catch (IOException ignored) {}
             }
-            write(out, "QUIT");
+            try { ds.close(); } catch (Exception ignored) {}
+            ds = null;
+            try {
+                l = c.reply();
+                if (Ctl.code(l) != 226) {
+                    /* plugin logged the reply; the sample does not */
+                }
+            } catch (IOException ignored) {}
+            if (size >= 0 && got != size) throw new IOException("ftp retr");
+            if (progress != null) progress.onProgress(got, size);
+            return got;
         } finally {
-            try { ctrl.close(); } catch (IOException ignored) {}
+            if (ds != null) try { ds.close(); } catch (Exception ignored) {}
+            if (c != null) try { cs.setSoTimeout(2000); c.cmd("QUIT"); } catch (Exception ignored) {}
+            try { cs.close(); } catch (Exception ignored) {}
         }
     }
 
-    private static void write(OutputStream out, String line) throws IOException {
-        out.write((line + "\r\n").getBytes(StandardCharsets.US_ASCII));
-        out.flush();
+    private static void connect(Socket s, String host, int port, int timeoutMs, String what) throws IOException {
+        try {
+            s.connect(new InetSocketAddress(host, port), timeoutMs);
+        } catch (SocketTimeoutException e) {
+            throw new IOException(what + " timeout");
+        } catch (ConnectException e) {
+            throw new IOException(what + " refused");
+        } catch (NoRouteToHostException e) {
+            throw new IOException(what + " refused");
+        } catch (IOException e) {
+            throw new IOException(what + " refused");
+        }
     }
 
-    private static String expect(BufferedReader in, int... codes) throws IOException {
-        String last = null;
-        while (true) {
-            String line = in.readLine();
-            if (line == null) throw new IOException("FTP control closed");
-            last = line;
-            if (line.length() >= 4 && line.charAt(3) == '-') continue;
-            int c = 0;
-            try { c = Integer.parseInt(line.substring(0, 3)); } catch (Exception e) {
-                throw new IOException("bad FTP reply");
+    /** Control-channel reader/writer from the plugin. Reply text is never logged. */
+    static final class Ctl {
+        final Socket s;
+        final BufferedReader r;
+        final OutputStream w;
+
+        Ctl(Socket s) throws IOException {
+            this.s = s;
+            r = new BufferedReader(new InputStreamReader(s.getInputStream(), "ISO-8859-1"));
+            w = s.getOutputStream();
+        }
+
+        String reply() throws IOException {
+            String line = r.readLine();
+            if (line == null) throw new IOException("ftp connection closed");
+            if (line.length() > 3 && line.charAt(3) == '-') {
+                String code = line.substring(0, 3);
+                String l;
+                do {
+                    l = r.readLine();
+                    if (l == null) throw new IOException("ftp connection closed");
+                } while (!(l.startsWith(code) && l.length() > 3 && l.charAt(3) == ' '));
+                return l;
             }
-            for (int want : codes) if (c == want) return last;
-            throw new IOException("FTP reply " + c);
+            return line;
+        }
+
+        String cmd(String c) throws IOException {
+            w.write((c + "\r\n").getBytes("ISO-8859-1"));
+            w.flush();
+            return reply();
+        }
+
+        static int code(String l) {
+            try { return Integer.parseInt(l.substring(0, 3)); } catch (Exception e) { return -1; }
         }
     }
 

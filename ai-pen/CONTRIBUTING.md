@@ -10,7 +10,7 @@ This folder is the public, sample-edition protocol and Android sample for **AI P
 
 ## Please do not send
 
-- Helpers or UI for delete, wipe, format, reset, power-off or OTA
+- Helpers or UI for delete, wipe, format, reset, power-off or OTA, or sample calls for `0x14` / `0xA3`
 - Hard-coded SoftAP SSIDs, FTP parameters or passwords, or patches that log them
 - Device MAC addresses in docs, logs or sample output
 - Vendor PDFs, example keys, or unpublished chip names

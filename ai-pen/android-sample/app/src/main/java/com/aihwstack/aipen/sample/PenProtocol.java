@@ -11,7 +11,8 @@ import java.util.Locale;
  * de-obfuscation, and file-list parsing.
  *
  * This class does not talk to Bluetooth or Wi-Fi. It will refuse to build
- * frames for delete, wipe, format, reset, power-off and OTA commands.
+ * frames for delete, wipe, format, reset, power-off, OTA and device-id (0x14)
+ * commands. Assembler is ported from official pen.ts (in-order BLE packets).
  *
  * Behaviour matches units tested on 2026-10-18 and 2026-11-09 (firmware 1.2.0)
  * and a firmware probe plus official-app demo on 2026-11-28 / 11-29 (firmware 1.2.6).
@@ -54,7 +55,8 @@ public final class PenProtocol {
 
     /** Commands the sample must never send. */
     public static boolean isForbidden(int cmd) {
-        return cmd == 0x85 // power off
+        return cmd == 0x14 // device id; sample never sends it
+                || cmd == 0x85 // power off
                 || cmd == 0x86 // reset
                 || cmd == 0x88 // not in the sample edition
                 || cmd == 0x89 // OTA start
@@ -67,7 +69,21 @@ public final class PenProtocol {
     public static boolean isPenName(String name) {
         if (name == null) return false;
         String s = name.toUpperCase(Locale.ROOT);
-        return s.contains("AI PEN") || s.contains("AI-RTCAPEN");
+        return s.contains("AI PEN") || s.contains("AI-RTCAPEN") || s.contains("CW-P08");
+    }
+
+    /**
+     * Label for UI and logs: the official product model, or "(device)".
+     * Never returns the raw advertisement, a suffix, or an address.
+     *
+     * Official app (Capacitor {@code src/ble/device-label.ts} {@code productAlias},
+     * 1109d): a factory pen whose advertised name is exactly "AI PEN"
+     * (trim, case-insensitive) is shown as CW-P08. This edition only connects
+     * to pens, so any {@link #isPenName} hit is shown as CW-P08.
+     */
+    public static String displayPenName(String raw) {
+        if (!isPenName(raw)) return "(device)";
+        return "CW-P08";
     }
 
     private static final int[] CRC_TBL = {
@@ -132,10 +148,9 @@ public final class PenProtocol {
         return frame(GET_FILE, p);
     }
 
+    /** Official penDownload does not use 0xA3; the sample will not send it. */
     public static byte[] resume(int startPacket) {
-        byte[] p = new byte[3];
-        be24(p, 0, startPacket);
-        return frame(RESUME, p);
+        throw new IllegalStateException("sample does not send 0xA3");
     }
 
     public static String text(byte[] b) {
@@ -228,15 +243,20 @@ public final class PenProtocol {
         }
         if ((b[0] & 0xFF) == 0xFF && b.length >= 6) {
             int t = b[3] & 0xFF;
+            // Bytes 1-2 are the length of the whole reply (type + count + rows + CRC) and repeat
+            // in every packet. Only the reply's last packet ends in the 2-byte CRC; earlier packets
+            // stop mid-row and must be kept whole (firmware 1.2.6, checked 2026-12-11).
+            int total = ((b[1] & 0xFF) << 8) | (b[2] & 0xFF);
             if (t == FILE_LIST) {
-                int count = ((b[4] & 0xFF) << 8) | (b[5] & 0xFF);
-                byte[] body = slice(b, 6, b.length - 2);
-                return new ListFragment(true, false, count, body);
+                boolean whole = total > 0 && b.length - 3 >= total;
+                // An empty list is FF 00 04 13 00 + CRC: LL = 4 leaves no room for a 2-byte
+                // count, so byte 5 is CRC, not count (firmware 1.2.6, seen 2026-12-12).
+                int count = whole && total < 5 ? 0 : ((b[4] & 0xFF) << 8) | (b[5] & 0xFF);
+                byte[] body = slice(b, 6, whole ? b.length - 2 : b.length);
+                return new ListFragment(true, whole, count, body);
             }
-            if (t == 0x1D || t == 0x2D) {
-                byte[] body = slice(b, 4, b.length - 2);
-                return new ListFragment(false, t == 0x2D, -1, body);
-            }
+            if (t == 0x1D) return new ListFragment(false, false, -1, slice(b, 4, b.length));
+            if (t == 0x2D) return new ListFragment(false, true, -1, slice(b, 4, b.length - 2));
             return null;
         }
         if ((b[0] & 0xFF) == 0x5A) {
@@ -284,6 +304,76 @@ public final class PenProtocol {
     public static GetReply parseGetReply(byte[] body) {
         if (body == null || body.length < 5) return new GetReply(false, 0, 0xFF);
         return new GetReply(body[0] == 1, rd24(body, body.length - 4), body[body.length - 1] & 0xFF);
+    }
+
+    /**
+     * Puts download packets in order (ported from official pen.ts Assembler).
+     * Bytes come out only in sequence from {@code next}; anything else is held
+     * back as a gap so the caller can cancel and ask again from {@code next}.
+     * Packets ahead of {@code next} that arrive before the first expected one
+     * are a previous run still draining and are ignored.
+     */
+    public static final class Assembler {
+        public int next;
+        public long got;
+        public boolean gap;
+        private final long total;
+        private final int pkt;
+        private int skip;
+        private boolean seenStart;
+
+        public Assembler(long total, long have) {
+            this(total, have, DATA_PAYLOAD_BYTES);
+        }
+
+        public Assembler(long total, long have, int pkt) {
+            this.total = Math.max(0, total);
+            this.pkt = pkt > 0 ? pkt : DATA_PAYLOAD_BYTES;
+            this.got = Math.min(Math.max(0, have), this.total);
+            this.next = (int) (this.got / this.pkt);
+            this.skip = (int) (this.got - (long) this.next * this.pkt);
+        }
+
+        /** Call after every (re)request. */
+        public void restart() {
+            seenStart = false;
+            gap = false;
+        }
+
+        public boolean done() { return got >= total; }
+
+        public byte[] feed(DataPacket packet) {
+            if (packet == null) return null;
+            return feed(new DataPacket[] { packet });
+        }
+
+        public byte[] feed(DataPacket[] pk) {
+            if (pk == null || pk.length == 0) return null;
+            java.io.ByteArrayOutputStream parts = new java.io.ByteArrayOutputStream();
+            int n = 0;
+            for (DataPacket p : pk) {
+                if (p == null) continue;
+                if (p.index == next && p.crcOk) {
+                    seenStart = true;
+                    byte[] raw = p.data != null ? p.data : new byte[0];
+                    int from = skip;
+                    int remain = (int) Math.max(0, total - got - n);
+                    int take = 0;
+                    if (from < raw.length) take = Math.max(0, Math.min(raw.length - from, remain));
+                    if (take > 0) {
+                        parts.write(raw, from, take);
+                        n += take;
+                    }
+                    skip = 0;
+                    next++;
+                    continue;
+                }
+                if (seenStart && (p.index > next || (p.index == next && !p.crcOk))) gap = true;
+            }
+            if (n == 0) return null;
+            got += n;
+            return parts.toByteArray();
+        }
     }
 
     private static String uuid(String shortId) {

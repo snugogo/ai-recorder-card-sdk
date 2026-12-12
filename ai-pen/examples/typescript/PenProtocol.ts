@@ -3,7 +3,7 @@
  * de-obfuscation, and file-list parsing.
  *
  * Does not talk to Bluetooth or Wi-Fi. Refuses to build frames for delete,
- * wipe, format, reset, power-off and OTA commands.
+ * wipe, format, reset, power-off, OTA, 0x14 and 0xA3.
  *
  * Behaviour matches units tested on 2026-10-18 and 2026-11-09 (firmware 1.2.0)
  * and official-app checks on 2026-11-28 / 11-29 (firmware 1.2.6).
@@ -44,12 +44,15 @@ export const MARK_BYTES = 512;
 export const DATA_PAYLOAD_BYTES = 480;
 
 /** Commands the sample must never send. */
-export const FORBIDDEN = [0x85, 0x86, 0x88, 0x89, 0x90, 0x92, 0x9a, 0xab];
+export const FORBIDDEN = [0x14, 0x85, 0x86, 0x88, 0x89, 0x90, 0x92, 0x9a, 0xab, 0xa3];
 
 export const isPenName = (n?: string | null) => {
   const s = String(n || '').toUpperCase();
-  return s.includes('AI PEN') || s.includes('AI-RTCAPEN');
+  return s.includes('AI PEN') || s.includes('AI-RTCAPEN') || s.includes('CW-P08');
 };
+
+/** Official model label for UI. Never returns the raw advertisement or a suffix. */
+export const displayPenName = (n?: string | null) => (isPenName(n) ? 'CW-P08' : '(device)');
 
 const T = [
   0x0000, 0xcc01, 0xd801, 0x1400, 0xf001, 0x3c00, 0x2800, 0xe401,
@@ -106,6 +109,7 @@ export const getParams = (name: string, startPacket: number, op = GET_START) => 
   op,
 ];
 
+/** The public sample does not send 0xA3; frame(C.RESUME, ...) throws. */
 export const resumeParams = (startPacket: number) => be24(startPacket);
 
 export type Msg =
@@ -125,12 +129,19 @@ export function parse(b: Uint8Array): Msg | null {
   }
   if (b.length >= 6 && b[0] === 0xff) {
     const t = b[3];
+    // Bytes 1-2 are the length of the whole reply (type + count + rows + CRC) and repeat in every
+    // packet. Only the reply's last packet ends in the 2-byte CRC; earlier packets stop mid-row and
+    // must be kept whole. Join the bodies in order before parseEntries (firmware 1.2.6, 2026-12-11).
+    const total = (b[1] << 8) | b[2];
     if (t === C.LIST) {
-      return { k: 'list', first: true, last: false, count: (b[4] << 8) | b[5], body: b.subarray(6, b.length - 2) };
+      const whole = total > 0 && b.length - 3 >= total;
+      // An empty list is FF 00 04 13 00 + CRC: LL = 4 leaves no room for a 2-byte count,
+      // so byte 5 is CRC, not count (firmware 1.2.6, seen 2026-12-12).
+      const count = whole && total < 5 ? 0 : (b[4] << 8) | b[5];
+      return { k: 'list', first: true, last: whole, count, body: b.subarray(6, whole ? b.length - 2 : b.length) };
     }
-    if (t === 0x1d || t === 0x2d) {
-      return { k: 'list', first: false, last: t === 0x2d, count: -1, body: b.subarray(4, b.length - 2) };
-    }
+    if (t === 0x1d) return { k: 'list', first: false, last: false, count: -1, body: b.subarray(4) };
+    if (t === 0x2d) return { k: 'list', first: false, last: true, count: -1, body: b.subarray(4, b.length - 2) };
     return null;
   }
   if (b.length >= 5 && b[0] === 0x5a) {
